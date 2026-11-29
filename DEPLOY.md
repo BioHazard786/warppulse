@@ -138,7 +138,7 @@ One file, `.env`, for Compose, the web app and the engine. Apply changes with `d
 
 ## 6. Client status pages on their own domain
 
-Set the domain on the status page, then have the client CNAME `status.client.com` to `pulse.warplabs.info`. With the Caddy sample the certificate appears on the first visit. Passcodes are hashed, and attempts are rate-limited.
+Set the domain on the status page, then have the client CNAME `status.client.com` to `pulse.warplabs.info`. With the Caddy sample the certificate appears on the first visit. The page is served at `/`, so drop any `redir / /status` line from a Caddyfile older than v1.2.0. Passcodes are hashed, and attempts are rate-limited.
 
 ## 7. Agents
 

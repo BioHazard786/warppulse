@@ -28,6 +28,5 @@ https:// {
 	tls {
 		on_demand
 	}
-	redir / /status 302
 	reverse_proxy 127.0.0.1:3000
 }

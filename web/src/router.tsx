@@ -3,18 +3,29 @@ import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query
 import { getGlobalStartContext } from "@tanstack/react-start";
 
 import { getContext } from "./integrations/tanstack-query/root-provider";
+import { rootIsStatusPage } from "./lib/status-domain";
 import { routeTree } from "./routeTree.gen";
 
 export function getRouter() {
   const context = getContext();
 
-  // Server: the per-request CSP nonce from src/start.ts. Client: undefined.
-  const nonce = (getGlobalStartContext() as { nonce?: string } | undefined)
-    ?.nonce;
+  // Server: the per-request values from src/start.ts. Client: undefined.
+  const start = getGlobalStartContext() as
+    | { nonce?: string; statusAtRoot?: boolean }
+    | undefined;
+  const statusAtRoot = start?.statusAtRoot ?? false;
   const router = createTanStackRouter({
     routeTree,
     context,
-    ssr: { nonce },
+    ssr: { nonce: start?.nonce },
+    rewrite: statusAtRoot ? rootIsStatusPage : undefined,
+    // The browser cannot tell a status domain by itself; hydrate runs before it matches the URL.
+    dehydrate: () => ({ statusAtRoot }),
+    hydrate: (data) => {
+      if (data.statusAtRoot) {
+        router.update({ ...router.options, rewrite: rootIsStatusPage });
+      }
+    },
     scrollRestoration: true,
     // The app shell scrolls inside its panel, not the window.
     scrollToTopSelectors: ["#app-scroll"],
