@@ -1,0 +1,22 @@
+import babel from "@rolldown/plugin-babel";
+import tailwindcss from "@tailwindcss/vite";
+import { devtools } from "@tanstack/devtools-vite";
+import { tanstackStart } from "@tanstack/react-start/plugin/vite";
+import viteReact, { reactCompilerPreset } from "@vitejs/plugin-react";
+import { nitro } from "nitro/vite";
+import { defineConfig } from "vite";
+
+const config = defineConfig({
+  server: { port: Number(process.env.WARPPULSE_PORT) || 3000 },
+  resolve: { tsconfigPaths: true },
+  plugins: [
+    devtools(),
+    nitro({ preset: "bun", rollupConfig: { external: [/^@sentry\//] } }),
+    tailwindcss(),
+    tanstackStart(),
+    viteReact(),
+    babel({ presets: [reactCompilerPreset()] }),
+  ],
+});
+
+export default config;

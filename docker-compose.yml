@@ -1,0 +1,60 @@
+# Warppulse: web (dashboard, auth, status pages) + engine (checks, alerts), sharing one SQLite file.
+# Put Caddy or Nginx in front (see deploy/); both ports bind to localhost only.
+#
+#   docker compose up -d            # prebuilt images
+#   docker compose up -d --build    # build from source
+services:
+  web:
+    build: ./web
+    image: ghcr.io/biohazard786/warppulse-web:${WARPPULSE_VERSION:-latest}
+    env_file: .env
+    environment:
+      # Fixed inside the container; WARPPULSE_PORT and WARPPULSE_ENGINE_PORT pick the host ports below.
+      PORT: "3000"
+      WARPPULSE_DB_PATH: /data/warppulse.db
+      WARPPULSE_ENGINE_URL: http://engine:8080
+    volumes:
+      - data:/data
+    ports:
+      - "127.0.0.1:${WARPPULSE_PORT:-3000}:3000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  engine:
+    build:
+      context: ./engine
+      args:
+        VERSION: ${WARPPULSE_VERSION:-dev}
+    image: ghcr.io/biohazard786/warppulse-engine:${WARPPULSE_VERSION:-latest}
+    env_file: .env
+    environment:
+      WARPPULSE_ENGINE_PORT: "8080"
+      WARPPULSE_DB_PATH: /data/warppulse.db
+    volumes:
+      - data:/data
+      # Optional: container logs in incident snapshots and label discovery. Also set WARPPULSE_DOCKER_SOCKET.
+      # The Docker socket is root-equivalent on the host; the engine only lists containers and reads their logs.
+      # - /var/run/docker.sock:/var/run/docker.sock:ro
+    # With the socket mounted, the engine's user also needs its group: stat -c %g /var/run/docker.sock
+    # group_add: ["999"]
+    ports:
+      # Only /push/* and /agent/ws need to be public; route them here from your proxy.
+      - "127.0.0.1:${WARPPULSE_ENGINE_PORT:-8080}:8080"
+    # The web app applies the database migrations on start.
+    depends_on:
+      web:
+        condition: service_healthy
+    # Unprivileged ICMP for ping monitors, without NET_RAW.
+    sysctls:
+      net.ipv4.ping_group_range: "0 2147483647"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+volumes:
+  data:

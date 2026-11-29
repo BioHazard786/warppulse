@@ -1,0 +1,33 @@
+# Caddy in front of docker compose. Ports are WARPPULSE_PORT (3000) and WARPPULSE_ENGINE_PORT (8080). Replace pulse.warplabs.info with your dashboard host.
+{
+	# Only issue certificates for domains configured on a status page.
+	on_demand_tls {
+		ask http://127.0.0.1:3000/api/tls-ask
+	}
+}
+
+pulse.warplabs.info {
+	# Heartbeats from cron jobs go straight to the engine.
+	handle /push/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+	# Remote probes (warppulse-agent) connect here over WebSocket.
+	handle /agent/ws {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle {
+		# flush_interval -1 keeps the live-updates stream (SSE) unbuffered.
+		reverse_proxy 127.0.0.1:3000 {
+			flush_interval -1
+		}
+	}
+}
+
+# Client status pages on their own domains (status.client.com CNAME -> pulse.warplabs.info).
+https:// {
+	tls {
+		on_demand
+	}
+	redir / /status 302
+	reverse_proxy 127.0.0.1:3000
+}

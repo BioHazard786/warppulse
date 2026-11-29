@@ -1,0 +1,90 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+# Builds the warppulse CLI. The server images are built by .github/workflows/release.yml.
+version: 2
+
+# install.sh downloads warppulse_v<version>_<OS>-<Arch>.tar.gz and warppulse_<version>_checksums.txt.
+project_name: warppulse
+
+snapshot:
+  version_template: '{{ trimprefix .Tag "v" }}'
+
+dist: ./engine/dist
+
+builds:
+  - env:
+      - CGO_ENABLED=0
+    goos: [darwin, linux, windows, freebsd]
+    goarch: [amd64, "386", arm, arm64]
+    ignore:
+      - goos: darwin
+        goarch: "386"
+      - goos: freebsd
+        goarch: arm
+      - goos: windows
+        goarch: arm
+    goarm: ["7"]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X github.com/BioHazard786/warppulse/engine/internal/config.Version=v{{ .Version }}
+    main: ./cmd/warppulse
+    dir: engine
+    binary: warppulse
+
+archives:
+  - formats: [tar.gz]
+    # name_template matches what install.sh expects: warppulse_v{version}_{OS}-{Arch}.{ext}
+    name_template: >-
+      {{ .ProjectName }}_v{{ .Version }}_
+      {{- if eq .Os "darwin" }}macOS
+      {{- else if eq .Os "linux" }}Linux
+      {{- else if eq .Os "windows" }}Windows
+      {{- else if eq .Os "freebsd" }}FreeBSD
+      {{- else if eq .Os "netbsd" }}NetBSD
+      {{- else if eq .Os "openbsd" }}OpenBSD
+      {{- else if eq .Os "dragonfly" }}DragonFly
+      {{- else }}{{ .Os }}{{ end }}-
+      {{- if eq .Arch "amd64" }}64bit
+      {{- else if eq .Arch "386" }}32bit
+      {{- else if eq .Arch "arm64" }}ARM64
+      {{- else if eq .Arch "arm" }}ARM
+      {{- else if eq .Arch "riscv64" }}RISCV64
+      {{- else }}{{ .Arch }}{{ end }}
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+
+# skip_upload auto: pre-releases (v1.2.0-rc1) are not published to the bucket and tap.
+scoops:
+  - name: warppulse
+    description: "Manage Warppulse uptime monitors as code."
+    homepage: "https://github.com/BioHazard786/warppulse"
+    license: "MIT"
+    skip_upload: auto
+    repository:
+      owner: BioHazard786
+      name: scoop-bucket
+      branch: main
+      token: "{{ .Env.TAP_GITHUB_TOKEN }}" # other repo: the default GITHUB_TOKEN cannot push there
+    commit_msg_template: "scoop: update warppulse to {{ .Tag }}"
+
+homebrew_casks:
+  - name: warppulse
+    description: "Manage Warppulse uptime monitors as code."
+    homepage: "https://github.com/BioHazard786/warppulse"
+    license: "MIT"
+    skip_upload: auto
+    repository:
+      owner: BioHazard786
+      name: homebrew-tap
+      branch: main
+      token: "{{ .Env.TAP_GITHUB_TOKEN }}"
+    commit_msg_template: "homebrew: update warppulse to {{ .Tag }}"
+    binaries:
+      - warppulse

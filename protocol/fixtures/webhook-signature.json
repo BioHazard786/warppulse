@@ -1,0 +1,7 @@
+{
+  "description": "X-Warppulse-Signature = \"sha256=\" + hex(HMAC-SHA256(signingSecret, X-Warppulse-Timestamp + \".\" + rawBody))",
+  "secret": "whsec_test_only",
+  "timestamp": "1700000000",
+  "body": "{\"event\":\"incident.opened\",\"title\":\"API is down\"}",
+  "signature": "sha256=86838c693ef4e0ca7cfafb5a7dc2d2d29a67a070ce4ffc937b2976702e21b884"
+}
