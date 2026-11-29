@@ -1,15 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { sql } from "drizzle-orm";
 
-import { db } from "@/db/index";
+import { healthz } from "@/server/healthz";
 
 export const Route = createFileRoute("/api/healthz")({
-  server: {
-    handlers: {
-      GET: () => {
-        db.run(sql`select 1`);
-        return Response.json({ status: "ok" });
-      },
-    },
-  },
+  server: { handlers: { GET: healthz } },
 });

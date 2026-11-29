@@ -6,7 +6,6 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,19 +14,21 @@ import (
 	"strings"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/BioHazard786/warppulse/engine/internal/config"
 )
 
 // Env looks up environment variables (os.Getenv in production).
 type Env func(string) string
 
-const usage = `usage:
-  warppulse plan   -f warppulse.yaml      show what apply would change
-  warppulse apply  -f warppulse.yaml [-y] apply it (asks first unless -y)
-  warppulse export                         print the workspace as YAML
-  warppulse version
+const long = `Keep a workspace's monitors in a YAML file and apply it like code:
 
-environment: WARPPULSE_URL (dashboard URL), WARPPULSE_API_KEY (from the API keys page).
+  warppulse export > warppulse.yaml
+  warppulse plan
+  warppulse apply
+
+Environment: WARPPULSE_URL (dashboard URL), WARPPULSE_API_KEY (from the API keys page).
 ${VAR} in the file is replaced from the environment, e.g. for secret headers.`
 
 type plan struct {
@@ -35,57 +36,100 @@ type plan struct {
 }
 
 func Run(args []string, env Env, stdin io.Reader, stdout io.Writer) error {
-	if len(args) == 0 {
-		return errors.New(usage)
+	root := &cobra.Command{
+		Use:           "warppulse",
+		Short:         "Manage Warppulse uptime monitors as code",
+		Long:          long,
+		Version:       config.Version,
+		SilenceErrors: true, // main prints the error
+		SilenceUsage:  true,
 	}
-	if strings.TrimLeft(args[0], "-") == "version" {
-		fmt.Fprintln(stdout, "warppulse", config.Version)
-		return nil
+	root.SetVersionTemplate("warppulse {{.Version}}\n")
+	root.SetArgs(args)
+	root.SetOut(stdout)
+
+	var file string
+	var yes bool
+	planCmd := &cobra.Command{
+		Use:   "plan",
+		Short: "Show what apply would change",
+		Args:  cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			_, _, _, err := showPlan(env, file, stdout)
+			return err
+		},
 	}
-	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	file := fs.String("f", "warppulse.yaml", "config file")
-	yes := fs.Bool("y", false, "apply without asking")
-	fs.BoolVar(yes, "yes", false, "apply without asking")
-	if err := fs.Parse(args[1:]); err != nil {
-		return fmt.Errorf("%w\n%s", err, usage)
+	applyCmd := &cobra.Command{
+		Use:   "apply",
+		Short: "Show the plan, ask, then apply it",
+		Args:  cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			c, text, p, err := showPlan(env, file, stdout)
+			if err != nil || len(p.Create)+len(p.Update)+len(p.Delete) == 0 {
+				return err
+			}
+			if !yes && !confirm(stdin, stdout) {
+				return errors.New("apply cancelled")
+			}
+			if _, err := c.plan("/api/v1/config/apply", text); err != nil {
+				return err
+			}
+			fmt.Fprintln(stdout, "Applied.")
+			return nil
+		},
 	}
+	for _, cmd := range []*cobra.Command{planCmd, applyCmd} {
+		cmd.Flags().StringVarP(&file, "file", "f", "warppulse.yaml", "config file")
+	}
+	applyCmd.Flags().BoolVarP(&yes, "yes", "y", false, "apply without asking")
+
+	root.AddCommand(planCmd, applyCmd, &cobra.Command{
+		Use:   "export",
+		Short: "Print the workspace as YAML",
+		Args:  cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			c, err := newClient(env)
+			if err != nil {
+				return err
+			}
+			body, err := c.do(http.MethodGet, "/api/v1/config", "")
+			if err == nil {
+				_, err = stdout.Write(body)
+			}
+			return err
+		},
+	}, &cobra.Command{
+		Use:   "version",
+		Short: "Print the version",
+		Args:  cobra.NoArgs,
+		Run: func(*cobra.Command, []string) {
+			fmt.Fprintln(stdout, "warppulse", config.Version)
+		},
+	})
+	return root.Execute()
+}
+
+func newClient(env Env) (client, error) {
 	c := client{base: strings.TrimRight(env("WARPPULSE_URL"), "/"), key: env("WARPPULSE_API_KEY")}
 	if c.base == "" || c.key == "" {
-		return errors.New("set WARPPULSE_URL and WARPPULSE_API_KEY")
+		return c, errors.New("set WARPPULSE_URL and WARPPULSE_API_KEY")
 	}
+	return c, nil
+}
 
-	switch args[0] {
-	case "export":
-		body, err := c.do(http.MethodGet, "/api/v1/config", "")
-		if err == nil {
-			_, err = stdout.Write(body)
-		}
-		return err
-	case "plan", "apply":
-		text, err := readConfig(*file, env)
-		if err != nil {
-			return err
-		}
-		p, err := c.plan("/api/v1/config/plan", text)
-		if err != nil {
-			return err
-		}
-		printPlan(stdout, p)
-		if args[0] == "plan" || len(p.Create)+len(p.Update)+len(p.Delete) == 0 {
-			return nil
-		}
-		if !*yes && !confirm(stdin, stdout) {
-			return errors.New("apply cancelled")
-		}
-		if _, err := c.plan("/api/v1/config/apply", text); err != nil {
-			return err
-		}
-		fmt.Fprintln(stdout, "Applied.")
-		return nil
-	default:
-		return fmt.Errorf("unknown command %q\n%s", args[0], usage)
+// showPlan prints what applying the file would change; apply goes on with the same client and text.
+func showPlan(env Env, file string, stdout io.Writer) (c client, text string, p plan, err error) {
+	if c, err = newClient(env); err != nil {
+		return
 	}
+	if text, err = readConfig(file, env); err != nil {
+		return
+	}
+	if p, err = c.plan("/api/v1/config/plan", text); err != nil {
+		return
+	}
+	printPlan(stdout, p)
+	return
 }
 
 var envRef = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)

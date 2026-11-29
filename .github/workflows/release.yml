@@ -35,7 +35,8 @@ jobs:
             type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
       - uses: docker/build-push-action@v6
         with:
-          context: ./${{ matrix.image }}
+          context: .
+          target: ${{ matrix.image }}
           platforms: linux/amd64,linux/arm64
           push: true
           build-args: VERSION=${{ github.ref_name }}

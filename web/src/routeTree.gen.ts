@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AboutRouteImport } from './routes/about'
+import { Route as HealthzRouteImport } from './routes/healthz'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
@@ -55,6 +56,11 @@ const AppRoute = AppRouteImport.update({
 const AboutRoute = AboutRouteImport.update({
   id: '/about',
   path: '/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HealthzRoute = HealthzRouteImport.update({
+  id: '/healthz',
+  path: '/healthz',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -241,6 +247,7 @@ const ApiV1ConfigPlanRoute = ApiV1ConfigPlanRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/about': typeof AboutRoute
+  '/healthz': typeof HealthzRoute
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/agents': typeof AppAgentsRoute
@@ -279,6 +286,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/about': typeof AboutRoute
+  '/healthz': typeof HealthzRoute
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/agents': typeof AppAgentsRoute
@@ -320,6 +328,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/about': typeof AboutRoute
+  '/healthz': typeof HealthzRoute
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/_app/agents': typeof AppAgentsRoute
@@ -362,6 +371,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/about'
+    | '/healthz'
     | '/login'
     | '/setup'
     | '/agents'
@@ -400,6 +410,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/about'
+    | '/healthz'
     | '/login'
     | '/setup'
     | '/agents'
@@ -440,6 +451,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_app'
     | '/about'
+    | '/healthz'
     | '/login'
     | '/setup'
     | '/_app/agents'
@@ -481,6 +493,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   AboutRoute: typeof AboutRoute
+  HealthzRoute: typeof HealthzRoute
   LoginRoute: typeof LoginRoute
   SetupRoute: typeof SetupRoute
   ApiEventsRoute: typeof ApiEventsRoute
@@ -512,6 +525,13 @@ declare module '@tanstack/react-router' {
       path: '/about'
       fullPath: '/about'
       preLoaderRoute: typeof AboutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/healthz': {
+      id: '/healthz'
+      path: '/healthz'
+      fullPath: '/healthz'
+      preLoaderRoute: typeof HealthzRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -842,6 +862,7 @@ const ApiV1ConfigRouteWithChildren = ApiV1ConfigRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   AboutRoute: AboutRoute,
+  HealthzRoute: HealthzRoute,
   LoginRoute: LoginRoute,
   SetupRoute: SetupRoute,
   ApiEventsRoute: ApiEventsRoute,

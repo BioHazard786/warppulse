@@ -5,7 +5,9 @@
 #   docker compose up -d --build    # build from source
 services:
   web:
-    build: ./web
+    build:
+      context: .
+      target: web
     image: ghcr.io/biohazard786/warppulse-web:${WARPPULSE_VERSION:-latest}
     env_file: .env
     environment:
@@ -26,7 +28,8 @@ services:
 
   engine:
     build:
-      context: ./engine
+      context: .
+      target: engine
       args:
         VERSION: ${WARPPULSE_VERSION:-dev}
     image: ghcr.io/biohazard786/warppulse-engine:${WARPPULSE_VERSION:-latest}

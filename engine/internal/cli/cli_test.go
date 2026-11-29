@@ -87,11 +87,26 @@ func TestApplyStopsWithoutYes(t *testing.T) {
 }
 
 func TestVersionNeedsNoServer(t *testing.T) {
-	for _, arg := range []string{"version", "-version", "--version"} {
+	for _, arg := range []string{"version", "-v", "--version"} {
 		var out bytes.Buffer
 		err := Run([]string{arg}, func(string) string { return "" }, strings.NewReader(""), &out)
 		if err != nil || out.String() != "warppulse "+config.Version+"\n" {
 			t.Fatalf("%s: %q %v", arg, out.String(), err)
+		}
+	}
+}
+
+func TestHelpAndCompletionNeedNoServer(t *testing.T) {
+	for want, args := range map[string][]string{
+		"WARPPULSE_API_KEY": {"--help"},
+		"--file":            {"plan", "--help"},
+		"--yes":             {"apply", "-h"},
+		"__start_warppulse": {"completion", "bash"},
+	} {
+		var out bytes.Buffer
+		err := Run(args, func(string) string { return "" }, strings.NewReader(""), &out)
+		if err != nil || !strings.Contains(out.String(), want) {
+			t.Fatalf("%v lacks %q: %v\n%s", args, want, err, out.String())
 		}
 	}
 }
@@ -106,7 +121,12 @@ func TestExportAndErrors(t *testing.T) {
 	if _, err := run(t, srv, "", "plan", "-f", writeFile(t, "token: ${MISSING}\n")); err == nil || !strings.Contains(err.Error(), "MISSING") {
 		t.Fatalf("missing env var: %v", err)
 	}
-	if _, err := run(t, srv, "", "frobnicate"); err == nil {
-		t.Fatal("unknown command must fail")
+	for _, args := range [][]string{{"frobnicate"}, {"plan", "-y"}, {"apply", "extra"}} {
+		if _, err := run(t, srv, "", args...); err == nil {
+			t.Fatalf("%v must fail", args)
+		}
+	}
+	if err := Run([]string{"export"}, func(string) string { return "" }, strings.NewReader(""), io.Discard); err == nil || !strings.Contains(err.Error(), "WARPPULSE_URL") {
+		t.Fatalf("missing settings: %v", err)
 	}
 }
