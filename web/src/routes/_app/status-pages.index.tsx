@@ -54,6 +54,7 @@ const StatusPagesPage = () => {
               <ItemMedia>
                 <EntityAvatar
                   className="size-9"
+                  image={p.logoUrl}
                   kind="workspace"
                   name={p.slug}
                 />

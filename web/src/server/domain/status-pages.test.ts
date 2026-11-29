@@ -15,6 +15,7 @@ import {
   findPublicPage,
   getStatusPage,
   isKnownDomain,
+  listStatusPages,
   passcodeToken,
   publicStatus,
   updateStatusPage,
@@ -296,5 +297,20 @@ describe(publicStatus, () => {
       latencyMs: 120,
       uptime: 90,
     });
+  });
+});
+
+describe("status page list", () => {
+  it("includes the logo, for the avatar in the list", async () => {
+    const db = createTestDb();
+    const actor = await makeActor(db);
+    await createStatusPage(db, actor, {
+      logoUrl: "https://acme.example/logo.svg",
+      slug: "acme",
+      title: "Acme",
+    });
+    await expect(listStatusPages(db, actor)).resolves.toMatchObject([
+      { logoUrl: "https://acme.example/logo.svg", slug: "acme" },
+    ]);
   });
 });

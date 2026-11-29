@@ -18,8 +18,20 @@ export const EntityAvatar = ({
   kind?: "user" | "workspace";
   name: string;
 }) => (
-  <Avatar className={cn(kind === "workspace" && "rounded-md", className)}>
-    {image ? <AvatarImage alt="" src={image} /> : null}
+  <Avatar
+    className={cn(
+      kind === "workspace" && "rounded-md after:rounded-md",
+      className
+    )}
+  >
+    {image ? (
+      <AvatarImage
+        alt=""
+        // A logo may be wide: fit it, never crop it.
+        className={cn(kind === "workspace" && "rounded-md object-contain")}
+        src={image}
+      />
+    ) : null}
     <AvatarFallback
       className={cn("overflow-hidden", kind === "workspace" && "rounded-md")}
     >

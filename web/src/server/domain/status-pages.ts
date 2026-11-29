@@ -35,6 +35,7 @@ export const listStatusPages = async (db: Db, actor: Actor) => {
     .select({
       domain: statusPages.domain,
       id: statusPages.id,
+      logoUrl: statusPages.logoUrl,
       slug: statusPages.slug,
       title: statusPages.title,
     })
