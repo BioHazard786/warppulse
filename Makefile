@@ -12,10 +12,11 @@ lint:
 	cd web && bunx ultracite check
 
 build:
-	docker compose build
+	docker build --target web -t ghcr.io/biohazard786/warppulse-web:dev .
+	docker build --target engine -t ghcr.io/biohazard786/warppulse-engine:dev .
 
-up:
-	docker compose up -d --build
+up: build
+	WARPPULSE_VERSION=dev docker compose up -d
 
 dev-web:
 	cd web && bun run dev

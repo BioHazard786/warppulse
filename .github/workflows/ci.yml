@@ -28,4 +28,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: touch .env && docker compose build
+      - run: touch .env && docker compose config -q
+      - run: docker build --target web .
+      - run: docker build --target engine .

@@ -28,19 +28,22 @@ Nothing binds a public port. Change the host ports with `WARPPULSE_PORT` and `WA
 ## 1. Run it
 
 ```bash
-git clone https://github.com/BioHazard786/warppulse.git && cd warppulse
-cp .env.example .env
+mkdir warppulse && cd warppulse
+curl -fsSL https://raw.githubusercontent.com/BioHazard786/warppulse/main/docker-compose.yml -o docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/BioHazard786/warppulse/main/.env.example -o .env
 openssl rand -base64 32     # run three times, one per secret
 ```
 
 Set these in `.env`: `WARPPULSE_BASE_URL`, `WARPPULSE_AUTH_SECRET`, `WARPPULSE_SECRET_KEY`, `WARPPULSE_INTERNAL_KEY`, and `WARPPULSE_SETUP_TOKEN` (any password; it stops a stranger from claiming the instance first).
 
 ```bash
-docker compose up -d                            # add --build to build from source
+docker compose up -d
 curl -s http://127.0.0.1:3000/api/healthz
 curl -s http://127.0.0.1:8080/healthz
 docker compose ps                               # both "healthy"
 ```
+
+To pin a release instead of `latest`, set `WARPPULSE_VERSION=v1.2.0` in `.env`. To run your own changes, clone the repository and run `make up`, which builds the images under the local tag `dev`.
 
 > **Back up `WARPPULSE_SECRET_KEY`.** It encrypts every stored token. Lose or change it and you re-enter them all.
 

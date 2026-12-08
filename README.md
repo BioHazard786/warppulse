@@ -16,8 +16,8 @@ Uptime monitoring for people who run things for other people. Every client gets 
 ## Self-host
 
 ```bash
-git clone https://github.com/BioHazard786/warppulse.git && cd warppulse
-cp .env.example .env        # set the URL and three secrets
+curl -fsSL https://raw.githubusercontent.com/BioHazard786/warppulse/main/docker-compose.yml -o docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/BioHazard786/warppulse/main/.env.example -o .env    # set the URL and three secrets
 docker compose up -d
 ```
 
