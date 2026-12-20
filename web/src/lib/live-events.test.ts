@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { applyLiveEvent } from "./live-events";
+import { applyLiveEvent, streamWhileVisible } from "./live-events";
 
 const row = {
   id: "m1",
@@ -52,5 +52,45 @@ describe(applyLiveEvent, () => {
         type: "result",
       })
     ).toBeUndefined();
+  });
+});
+
+describe(streamWhileVisible, () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("holds one stream while visible and none while hidden or cleaned up", () => {
+    const open = new Set<EventTarget>();
+    class FakeEventSource extends EventTarget {
+      constructor() {
+        super();
+        open.add(this);
+      }
+      close() {
+        open.delete(this);
+      }
+    }
+    const page = Object.assign(new EventTarget(), {
+      visibilityState: "visible",
+    });
+    vi.stubGlobal("EventSource", FakeEventSource);
+    vi.stubGlobal("document", page);
+    const show = (state: string) => {
+      page.visibilityState = state;
+      page.dispatchEvent(new Event("visibilitychange"));
+    };
+
+    const onEvent = vi.fn<(ev: unknown) => void>();
+    const stop = streamWhileVisible(onEvent);
+    expect(open.size).toBe(1);
+    show("hidden");
+    expect(open.size).toBe(0);
+    show("visible");
+    expect(open.size).toBe(1);
+    const [source] = open;
+    source.dispatchEvent(new MessageEvent("message", { data: '{"ts":1}' }));
+    expect(onEvent).toHaveBeenCalledExactlyOnceWith({ ts: 1 });
+    stop();
+    show("visible");
+    expect(open.size).toBe(0);
   });
 });

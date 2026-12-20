@@ -35,26 +35,53 @@ export const applyLiveEvent = <T extends MonitorRow>(
       : r
   );
 
-/** Subscribes to /api/events for the active workspace while the dashboard is open. */
+/**
+ * Streams /api/events while the page is visible. Browsers keep pages they navigated away from
+ * (back/forward cache) with their stream open, and over HTTP/1.1 six open streams block every
+ * other request to the site. Returns the cleanup.
+ */
+export const streamWhileVisible = (onEvent: (ev: LiveEvent) => void) => {
+  let source: EventSource | undefined;
+  const sync = () => {
+    source?.close();
+    source = undefined;
+    if (document.visibilityState === "visible") {
+      source = new EventSource("/api/events");
+      source.addEventListener("message", (msg) =>
+        onEvent(JSON.parse(msg.data) as LiveEvent)
+      );
+    }
+  };
+  sync();
+  document.addEventListener("visibilitychange", sync);
+  return () => {
+    document.removeEventListener("visibilitychange", sync);
+    source?.close();
+  };
+};
+
+/**
+ * Keeps the active workspace's data live while the dashboard is open. Events missed while the
+ * page was hidden need no replay: React Query refetches on return.
+ */
 export const useLiveEvents = () => {
   const queryClient = useQueryClient();
-  useEffect(() => {
-    const source = new EventSource("/api/events");
-    source.addEventListener("message", (msg) => {
-      const ev = JSON.parse(msg.data) as LiveEvent;
-      queryClient.setQueryData<MonitorRow[]>(["monitors"], (rows) =>
-        applyLiveEvent(rows, ev)
-      );
-      void queryClient.invalidateQueries({
-        queryKey: ["monitor", ev.monitorId],
-      });
-      void queryClient.invalidateQueries({
-        queryKey: ["series", ev.monitorId, "24h"],
-      });
-      if (ev.status === "down" || ev.status === "up") {
-        void queryClient.invalidateQueries({ queryKey: ["incidents"] });
-      }
-    });
-    return () => source.close();
-  }, [queryClient]);
+  useEffect(
+    () =>
+      streamWhileVisible((ev) => {
+        queryClient.setQueryData<MonitorRow[]>(["monitors"], (rows) =>
+          applyLiveEvent(rows, ev)
+        );
+        void queryClient.invalidateQueries({
+          queryKey: ["monitor", ev.monitorId],
+        });
+        void queryClient.invalidateQueries({
+          queryKey: ["series", ev.monitorId, "24h"],
+        });
+        if (ev.status === "down" || ev.status === "up") {
+          void queryClient.invalidateQueries({ queryKey: ["incidents"] });
+        }
+      }),
+    [queryClient]
+  );
 };
