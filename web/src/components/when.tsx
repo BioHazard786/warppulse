@@ -1,12 +1,13 @@
 import { useHydrated } from "@tanstack/react-router";
 
-const local = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
+import { CLOCK } from "@/lib/format";
+
+const DAY = { day: "numeric", month: "short", year: "numeric" } as const;
+
+const local = new Intl.DateTimeFormat(undefined, { ...DAY, ...CLOCK });
 const utc = new Intl.DateTimeFormat("en-GB", {
-  dateStyle: "medium",
-  timeStyle: "short",
+  ...DAY,
+  ...CLOCK,
   timeZone: "UTC",
 });
 const localDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -15,19 +16,36 @@ const utcDate = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
+const localTime = new Intl.DateTimeFormat(undefined, CLOCK);
+const utcTime = new Intl.DateTimeFormat("en-GB", {
+  ...CLOCK,
+  timeZone: "UTC",
+});
+
+const FORMATS = {
+  both: { local, utc, zone: " UTC" },
+  date: { local: localDate, utc: utcDate, zone: "" },
+  time: { local: localTime, utc: utcTime, zone: " UTC" },
+};
+
 /** Server render shows UTC (deterministic); after hydration it switches to the viewer's local time. */
 export const When = ({
   dateOnly = false,
+  timeOnly = false,
   value,
 }: {
   dateOnly?: boolean;
+  timeOnly?: boolean;
   value: Date | number;
 }) => {
   const hydrated = useHydrated();
   const date = new Date(value);
-  const format = dateOnly
-    ? { local: localDate, utc: utcDate, zone: "" }
-    : { local, utc, zone: " UTC" };
+  let format = FORMATS.both;
+  if (dateOnly) {
+    format = FORMATS.date;
+  } else if (timeOnly) {
+    format = FORMATS.time;
+  }
   const text = hydrated
     ? format.local.format(date)
     : `${format.utc.format(date)}${format.zone}`;

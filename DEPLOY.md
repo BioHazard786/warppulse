@@ -118,7 +118,7 @@ One file, `.env`, for Compose, the web app and the engine. Apply changes with `d
 
 | Variable | Default | What it does |
 |---|---|---|
-| `WARPPULSE_BASE_URL` | required | Public dashboard URL: cookies, and links in alerts and emails |
+| `WARPPULSE_BASE_URL` | required | Public dashboard URL: cookies, passkeys, and links in alerts and emails. Passkeys stop working if its domain changes. |
 | `WARPPULSE_AUTH_SECRET` | required | Signs sessions. Changing it signs everyone out. |
 | `WARPPULSE_SECRET_KEY` | required | Encrypts stored tokens and secret headers. Don't lose it. |
 | `WARPPULSE_INTERNAL_KEY` | required | Guards the engine's internal API and `/metrics` |

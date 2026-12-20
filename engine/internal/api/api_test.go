@@ -12,9 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BioHazard786/warppulse/engine/internal/agent"
 	"github.com/BioHazard786/warppulse/engine/internal/agenthub"
 	"github.com/BioHazard786/warppulse/engine/internal/check"
 	"github.com/BioHazard786/warppulse/engine/internal/engine"
+	"github.com/BioHazard786/warppulse/engine/internal/hostinfo"
 	"github.com/BioHazard786/warppulse/engine/internal/notify"
 	"github.com/BioHazard786/warppulse/engine/internal/secrets"
 	"github.com/BioHazard786/warppulse/engine/internal/storetest"
@@ -61,7 +63,7 @@ func TestHealthz(t *testing.T) {
 
 func TestInternalRoutesNeedKey(t *testing.T) {
 	srv, _ := setup(t)
-	for _, path := range []string{"/internal/run/m1", "/internal/events?org=o1", "/metrics"} {
+	for _, path := range []string{"/internal/run/m1", "/internal/agents/a1/snapshot", "/internal/events?org=o1", "/metrics"} {
 		method := map[bool]string{true: "POST", false: "GET"}[strings.HasPrefix(path, "/internal/run")]
 		if resp, _ := do(t, method, srv.URL+path, ""); resp.StatusCode != 401 {
 			t.Errorf("%s without key: %d", path, resp.StatusCode)
@@ -162,5 +164,40 @@ func TestAgentSocketNeedsAgentToken(t *testing.T) {
 		if resp, _ := do(t, http.MethodGet, srv.URL+"/agent/ws", bearer); resp.StatusCode != http.StatusUnauthorized {
 			t.Fatalf("bearer %q: status %d", bearer, resp.StatusCode)
 		}
+	}
+}
+
+type fakeCollector struct{}
+
+func (fakeCollector) Collect(context.Context, string) hostinfo.Snapshot {
+	return hostinfo.Snapshot{CPUPct: 37, DiskPath: "/"}
+}
+
+func TestAgentSnapshot(t *testing.T) {
+	s := storetest.New(t)
+	storetest.Org(t, s, "o1")
+	storetest.Monitor(t, s, storetest.MonitorOpts{ID: "m1", OrgID: "o1"})
+	storetest.Agent(t, s, "a1", "o1", "eu", agenthub.SecretKey("tok-eu"), "m1")
+	quiet := slog.New(slog.DiscardHandler)
+	hub := agenthub.New(s, secrets.New("k"), quiet)
+	srv := httptest.NewServer(NewRouter(Config{Store: s, InternalKey: key, Agents: hub}))
+	t.Cleanup(srv.Close)
+	url := srv.URL + "/internal/agents/a1/snapshot"
+
+	if resp, body := do(t, "GET", url, key); resp.StatusCode != 404 {
+		t.Fatalf("offline agent: %d %s", resp.StatusCode, body)
+	}
+	c := &agent.Client{URL: "ws" + strings.TrimPrefix(srv.URL, "http") + "/agent/ws", Token: "tok-eu",
+		Prober: &check.Checker{}, Snapshots: fakeCollector{}, Log: quiet}
+	go c.Run(t.Context())
+	for deadline := time.Now().Add(3 * time.Second); len(hub.Online([]string{"a1"})) == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("agent never came online")
+		}
+	}
+	resp, body := do(t, "GET", url, key)
+	var got hostinfo.Snapshot
+	if err := json.Unmarshal([]byte(body), &got); err != nil || resp.StatusCode != 200 || got.CPUPct != 37 || got.Location != "eu" {
+		t.Fatalf("%d %s", resp.StatusCode, body)
 	}
 }

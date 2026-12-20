@@ -1,3 +1,4 @@
+import { passkeyClient } from "@better-auth/passkey/client";
 import {
   adminClient,
   organizationClient,
@@ -11,10 +12,7 @@ export const authClient = createAuthClient({
   plugins: [
     adminClient(),
     organizationClient({ ac, roles }),
-    twoFactorClient({
-      onTwoFactorRedirect: () => {
-        window.location.href = "/login?step=2fa";
-      },
-    }),
+    passkeyClient(),
+    twoFactorClient(),
   ],
 });

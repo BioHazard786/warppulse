@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { session } from "@/db/auth-schema";
+import { refreshSession } from "@/server/domain/sessions";
 import { createTestDb } from "@/test/db";
 
 import { createAuth } from "./auth-factory";
@@ -60,6 +62,27 @@ describe("sign-up gating through Better Auth", () => {
 
     const res = await signUp("client@x.com", { [INVITATION_HEADER]: inv.id });
     expect((res.user as { role?: string }).role).toBe("user");
+  });
+
+  it("requires the passkey to verify the person, not just their presence", async () => {
+    const { auth } = setup();
+    const options = await auth.api.generatePasskeyAuthenticationOptions();
+    expect(options).toMatchObject({
+      rpId: "localhost",
+      userVerification: "required",
+    });
+  });
+
+  it("adds a passkey on an old sign-in only after it is refreshed", async () => {
+    const { auth, db, signUp } = setup();
+    const { session: headers } = await signUp("owner@x.com");
+    const options = () =>
+      auth.api.generatePasskeyRegistrationOptions({ headers, query: {} });
+    await db.update(session).set({ createdAt: new Date(Date.now() - 600_000) });
+    await expect(options()).rejects.toThrow(/fresh/iu);
+    const [{ id }] = await db.select({ id: session.id }).from(session);
+    await refreshSession(db, id);
+    await expect(options()).resolves.toMatchObject({ rp: { id: "localhost" } });
   });
 
   it("only lets the instance admin create organizations", async () => {

@@ -6,6 +6,7 @@ import {
 } from "@tabler/icons-react";
 import {
   useMutation,
+  useQuery,
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
@@ -15,6 +16,7 @@ import type { FormEvent } from "react";
 
 import { ConfirmAction } from "@/components/confirm-action";
 import { CopyField } from "@/components/copy-field";
+import { HostUsage } from "@/components/host-usage";
 import { SecretReveal } from "@/components/secret-reveal";
 import {
   EmptyState,
@@ -37,15 +39,19 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
+  ItemFooter,
   ItemGroup,
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
 import { When } from "@/components/when";
-import { agentsQuery } from "@/lib/queries";
+import { agentSnapshotQuery, agentsQuery } from "@/lib/queries";
+import { usageAlert, usageOf } from "@/lib/usage";
 import { useCan } from "@/lib/use-actor";
 import { createAgentFn, deleteAgentFn } from "@/server/functions/agents";
+import type { listAgentsFn } from "@/server/functions/agents";
 
 const runCommand = (token: string) => {
   const hub = `${window.location.origin.replace(/^http/u, "ws")}/agent/ws`;
@@ -141,6 +147,72 @@ const NewAgent = () => {
   );
 };
 
+type Agent = Awaited<ReturnType<typeof listAgentsFn>>[number];
+
+/** One probe host: who it is and, while it is connected, how busy it is. */
+const AgentCard = ({
+  agent: a,
+  onRemove,
+}: {
+  agent: Agent;
+  /** Left out for those who may not remove agents. */
+  onRemove?: () => void;
+}) => {
+  const query = useQuery({ ...agentSnapshotQuery(a.id), enabled: a.online });
+  // An offline agent's last figures would pass for current ones, and so would a failed refresh's.
+  const snap = a.online && !query.error ? query.data : undefined;
+  const alert = snap ? usageAlert(usageOf(snap)) : null;
+  const presence = a.online
+    ? { label: "Online", status: "up" }
+    : { label: "Offline", status: "paused" };
+  const message = a.online
+    ? query.error?.message
+    : "Its usage shows here while it is connected.";
+  return (
+    <Item className="content-start" role="listitem" variant="outline">
+      <ItemMedia variant="icon">
+        <IconServer2 className="text-chart-3" />
+      </ItemMedia>
+      <ItemContent className="min-w-0">
+        <ItemTitle>
+          {a.name}
+          <Badge variant="secondary">{a.location}</Badge>
+        </ItemTitle>
+        <ItemDescription>
+          {a.lastSeenAt ? (
+            <>
+              last seen <When value={a.lastSeenAt} />
+            </>
+          ) : (
+            "never connected"
+          )}
+        </ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <StatusBadge {...(alert ?? presence)} />
+        {onRemove ? (
+          <ConfirmAction
+            confirmLabel="Remove"
+            description="Monitors assigned to it stop being checked from this location."
+            onConfirm={onRemove}
+            size="sm"
+            title={`Remove ${a.name}?`}
+          >
+            Remove
+          </ConfirmAction>
+        ) : null}
+      </ItemActions>
+      <ItemFooter className="min-h-48 justify-center py-2">
+        {snap ? <HostUsage snap={snap} /> : null}
+        {message ? (
+          <p className="text-muted-foreground text-center">{message}</p>
+        ) : null}
+        {snap || message ? null : <Skeleton className="size-44 rounded-full" />}
+      </ItemFooter>
+    </Item>
+  );
+};
+
 const AgentsPage = () => {
   const { data } = useSuspenseQuery(agentsQuery);
   const allowed = useCan();
@@ -166,45 +238,17 @@ const AgentsPage = () => {
           aside={`${data.filter((a) => a.online).length} of ${data.length} online`}
           title="Agents"
         >
-          <ItemGroup className="gap-2">
+          <ItemGroup className="grid gap-4 lg:grid-cols-2">
             {data.map((a) => (
-              <Item key={a.id} variant="outline">
-                <ItemMedia variant="icon">
-                  <IconServer2 className="text-chart-3" />
-                </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>
-                    {a.name}
-                    <Badge variant="secondary">{a.location}</Badge>
-                  </ItemTitle>
-                  <ItemDescription>
-                    {a.lastSeenAt ? (
-                      <>
-                        last seen <When value={a.lastSeenAt} />
-                      </>
-                    ) : (
-                      "never connected"
-                    )}
-                  </ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  <StatusBadge
-                    label={a.online ? "Online" : "Offline"}
-                    status={a.online ? "up" : "paused"}
-                  />
-                  {allowed({ agent: ["delete"] }) ? (
-                    <ConfirmAction
-                      confirmLabel="Remove"
-                      description="Monitors assigned to it stop being checked from this location."
-                      onConfirm={() => remove.mutate(a.id)}
-                      size="sm"
-                      title={`Remove ${a.name}?`}
-                    >
-                      Remove
-                    </ConfirmAction>
-                  ) : null}
-                </ItemActions>
-              </Item>
+              <AgentCard
+                agent={a}
+                key={a.id}
+                onRemove={
+                  allowed({ agent: ["delete"] })
+                    ? () => remove.mutate(a.id)
+                    : undefined
+                }
+              />
             ))}
           </ItemGroup>
         </Section>

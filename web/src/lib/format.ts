@@ -179,13 +179,19 @@ export interface ChartRow {
   uptime: number | null;
 }
 
+// am/pm with no leading zero ("8:25 pm"); dateStyle/timeStyle can't drop it.
+export const CLOCK = {
+  hour: "numeric",
+  hour12: true,
+  minute: "2-digit",
+} as const;
+
 /** Axis label format for a chart range: times for short ranges, dates for long ones. */
 export const chartLabelFormat = (range: "24h" | "7d" | "30d" | "90d") =>
   range === "24h" || range === "7d"
     ? new Intl.DateTimeFormat(undefined, {
+        ...CLOCK,
         day: range === "7d" ? "numeric" : undefined,
-        hour: "2-digit",
-        minute: "2-digit",
         month: range === "7d" ? "short" : undefined,
       })
     : new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });

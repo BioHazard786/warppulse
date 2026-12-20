@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BioHazard786/warppulse/engine/internal/agenthub"
 	"github.com/BioHazard786/warppulse/engine/internal/engine"
 	"github.com/BioHazard786/warppulse/engine/internal/store"
 )
@@ -21,8 +22,8 @@ type Config struct {
 	Engine      *engine.Engine
 	Store       *store.Store
 	InternalKey string
-	Agents      http.Handler // remote probes; authenticates with agent tokens, not InternalKey
-	Log         *slog.Logger // default slog.Default()
+	Agents      *agenthub.Hub // remote probes; authenticates with agent tokens, not InternalKey
+	Log         *slog.Logger  // default slog.Default()
 }
 
 func (c Config) log() *slog.Logger { return cmp.Or(c.Log, slog.Default()) }
@@ -34,6 +35,7 @@ func NewRouter(c Config) http.Handler {
 	mux.HandleFunc("POST /push/{token}", c.push)
 	mux.Handle("GET /agent/ws", c.Agents)
 	mux.HandleFunc("POST /internal/run/{id}", c.internal(c.runNow))
+	mux.HandleFunc("GET /internal/agents/{id}/snapshot", c.internal(c.agentSnapshot))
 	mux.HandleFunc("GET /internal/events", c.internal(c.events))
 	mux.HandleFunc("GET /metrics", c.internal(c.metrics))
 	return mux
@@ -104,6 +106,20 @@ func (c Config) runNow(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// agentSnapshot asks a connected agent for its host's load, CPU, memory and disk right now.
+func (c Config) agentSnapshot(w http.ResponseWriter, r *http.Request) {
+	s, err := c.Agents.Snapshot(r.Context(), r.PathValue("id"), "")
+	if errors.Is(err, agenthub.ErrOffline) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, s)
+}
+
 // events streams one organization's live results. The web app authorises the
 // viewer and passes their active org; the engine itself has no notion of users.
 func (c Config) events(w http.ResponseWriter, r *http.Request) {
@@ -124,7 +140,8 @@ func (c Config) events(w http.ResponseWriter, r *http.Request) {
 		c.log().Error("live events: streaming unsupported", "error", err)
 		return
 	}
-	keepalive := time.NewTicker(25 * time.Second)
+	// Well under the 10 s after which the web app's server (Bun) drops a silent connection.
+	keepalive := time.NewTicker(5 * time.Second)
 	defer keepalive.Stop()
 	for {
 		select {

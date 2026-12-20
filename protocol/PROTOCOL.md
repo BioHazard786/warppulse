@@ -101,6 +101,7 @@ To verify one:
 | `GET /healthz` | none | The database is reachable |
 | `GET` or `POST /push/{token}?status=up\|down&msg=…` | the token | Heartbeat for push monitors |
 | `POST /internal/run/{monitorId}` | `Bearer WARPPULSE_INTERNAL_KEY` | Check now; returns `{ok, degraded, latencyMs, message}` |
+| `GET /internal/agents/{agentId}/snapshot` | `Bearer …` | Asks a connected agent for its host's usage now; returns a §7 snapshot without logs, `404` when it is offline |
 | `GET /internal/events?org={id}` | `Bearer …` | SSE stream of one organization's results: `{type, monitorId, organizationId, status, ok, latencyMs, message, ts}` |
 | `GET /metrics` | `Bearer …` | Prometheus gauges |
 | `GET /agent/ws` | `Bearer <agent token>` | WebSocket for remote probes, see §7 |

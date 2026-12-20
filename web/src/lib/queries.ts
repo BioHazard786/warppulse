@@ -7,7 +7,7 @@ import {
   listMaintenanceFn,
   listStatusPagesFn,
 } from "@/server/functions/admin";
-import { listAgentsFn } from "@/server/functions/agents";
+import { agentSnapshotFn, listAgentsFn } from "@/server/functions/agents";
 import { listApiKeysFn } from "@/server/functions/api-keys";
 import {
   channelDeliveriesFn,
@@ -20,7 +20,11 @@ import {
   locationSeriesFn,
   monitorSeriesFn,
 } from "@/server/functions/monitors";
-import { getSessionFn } from "@/server/functions/session";
+import {
+  getSessionFn,
+  listPasskeysFn,
+  listSessionsFn,
+} from "@/server/functions/session";
 
 export type Range = "24h" | "7d" | "30d" | "90d";
 export type IncidentFilter = "active" | "resolved" | "all";
@@ -28,6 +32,16 @@ export type IncidentFilter = "active" | "resolved" | "all";
 export const sessionQuery = queryOptions({
   queryFn: () => getSessionFn(),
   queryKey: ["session"],
+});
+
+export const passkeysQuery = queryOptions({
+  queryFn: () => listPasskeysFn(),
+  queryKey: ["passkeys"],
+});
+
+export const sessionsQuery = queryOptions({
+  queryFn: () => listSessionsFn(),
+  queryKey: ["sessions"],
 });
 
 export const monitorsQuery = queryOptions({
@@ -80,6 +94,14 @@ export const agentsQuery = queryOptions({
   queryFn: () => listAgentsFn(),
   queryKey: ["agents"],
 });
+
+export const agentSnapshotQuery = (id: string) =>
+  queryOptions({
+    queryFn: () => agentSnapshotFn({ data: { id } }),
+    queryKey: ["agent-snapshot", id],
+    refetchInterval: 10_000,
+    retry: false,
+  });
 
 export const channelsQuery = queryOptions({
   queryFn: () => listChannelsFn(),

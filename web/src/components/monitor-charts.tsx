@@ -332,43 +332,45 @@ const LocationChart = ({
           ))}
         </LineChart>
       </ChartContainer>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Location</TableHead>
-            <TableHead className="text-right">p50</TableHead>
-            <TableHead className="text-right">p95</TableHead>
-            <TableHead className="text-right">Uptime</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {data.summary.map((l) => (
-            <TableRow key={l.location}>
-              <TableCell>
-                <span className="flex items-center gap-2">
-                  <span
-                    className={cn(
-                      "size-2.5 rounded-xs",
-                      SERIES_BG[indexOf.get(l.location) ?? SERIES] ??
-                        "bg-muted-foreground"
-                    )}
-                  />
-                  {l.location}
-                </span>
-              </TableCell>
-              <TableCell className="text-right font-mono tabular-nums">
-                {formatLatency(l.p50)}
-              </TableCell>
-              <TableCell className="text-right font-mono tabular-nums">
-                {formatLatency(l.p95)}
-              </TableCell>
-              <TableCell className="text-right font-mono tabular-nums">
-                {formatUptime(l.uptime)}
-              </TableCell>
+      <div className="overflow-hidden rounded-xl border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Location</TableHead>
+              <TableHead className="text-right">p50</TableHead>
+              <TableHead className="text-right">p95</TableHead>
+              <TableHead className="text-right">Uptime</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {data.summary.map((l) => (
+              <TableRow key={l.location}>
+                <TableCell>
+                  <span className="flex items-center gap-2">
+                    <span
+                      className={cn(
+                        "size-2.5 rounded-xs",
+                        SERIES_BG[indexOf.get(l.location) ?? SERIES] ??
+                          "bg-muted-foreground"
+                      )}
+                    />
+                    {l.location}
+                  </span>
+                </TableCell>
+                <TableCell className="text-right font-mono tabular-nums">
+                  {formatLatency(l.p50)}
+                </TableCell>
+                <TableCell className="text-right font-mono tabular-nums">
+                  {formatLatency(l.p95)}
+                </TableCell>
+                <TableCell className="text-right font-mono tabular-nums">
+                  {formatUptime(l.uptime)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     </Section>
   );
 };

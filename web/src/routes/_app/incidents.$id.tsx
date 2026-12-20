@@ -5,21 +5,30 @@ import {
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
+import { cn } from "cn";
 import { useState } from "react";
 import type { FormEvent } from "react";
 
 import { CopyField } from "@/components/copy-field";
 import { EventTimeline } from "@/components/event-timeline";
+import { HostUsage } from "@/components/host-usage";
 import { RadioCards } from "@/components/radio-cards";
 import {
   IncidentBadge,
   LabeledField,
   PageHeader,
   Section,
+  StatusBadge,
   SubmitButton,
 } from "@/components/status";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
@@ -27,6 +36,8 @@ import { toast } from "@/components/ui/toast";
 import { When } from "@/components/when";
 import { incidentMeta } from "@/lib/format";
 import { incidentQuery } from "@/lib/queries";
+import { usageAlert, usageOf } from "@/lib/usage";
+import type { HostSnapshot } from "@/lib/usage";
 import { useCan } from "@/lib/use-actor";
 import {
   acknowledgeIncidentFn,
@@ -37,53 +48,37 @@ type Status = "open" | "acknowledged" | "resolved";
 const STATUSES = (["open", "acknowledged", "resolved"] as const).map(
   (value) => ({ label: incidentMeta(value).label, value })
 );
-interface SnapshotData {
-  container?: string;
-  cpuPct?: number;
-  diskPath?: string;
-  diskUsedPct?: number;
-  errors?: string[];
-  load1?: number;
-  load5?: number;
-  load15?: number;
-  logs?: string[];
-  memTotalMb?: number;
-  memUsedPct?: number;
-}
 
 const SnapshotCard = ({
   location,
   snap,
 }: {
   location: string;
-  snap: SnapshotData;
-}) => (
-  <Card>
-    <CardHeader>
-      <CardTitle>{location}</CardTitle>
-    </CardHeader>
-    <CardContent>
-      <p className="font-mono text-xs tabular-nums">
-        load {snap.load1?.toFixed(2)} {snap.load5?.toFixed(2)}{" "}
-        {snap.load15?.toFixed(2)} · cpu {snap.cpuPct}% · memory{" "}
-        {snap.memUsedPct}% of {snap.memTotalMb} MB · disk {snap.diskPath}{" "}
-        {snap.diskUsedPct}%
-      </p>
-      {snap.logs?.length ? (
-        <CopyField
-          className="mt-3"
-          title={snap.container || "Container logs"}
-          value={snap.logs.join("\n")}
-        />
-      ) : null}
-      {snap.errors?.map((e) => (
-        <p className="text-muted-foreground mt-2 text-xs" key={e}>
-          {e}
-        </p>
-      ))}
-    </CardContent>
-  </Card>
-);
+  snap: HostSnapshot;
+}) => {
+  const alert = usageAlert(usageOf(snap));
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{location}</CardTitle>
+        {alert ? (
+          <CardAction>
+            <StatusBadge {...alert} />
+          </CardAction>
+        ) : null}
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <HostUsage snap={snap} />
+        {snap.logs?.length ? (
+          <CopyField
+            title={snap.container || "Container logs"}
+            value={snap.logs.join("\n")}
+          />
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+};
 
 const IncidentPage = () => {
   const { id } = Route.useParams();
@@ -220,7 +215,12 @@ const IncidentPage = () => {
       </div>
       {inc.snapshots.length > 0 ? (
         <Section className="mt-10" title="Snapshots when it opened">
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div
+            className={cn(
+              "grid gap-4",
+              inc.snapshots.length > 1 && "lg:grid-cols-2"
+            )}
+          >
             {inc.snapshots.map((snap) => (
               <SnapshotCard
                 key={snap.id}

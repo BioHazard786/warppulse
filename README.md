@@ -43,7 +43,7 @@ warppulse apply -f warppulse.yaml     # shows the plan, asks, applies
 
 - **Workspaces don't leak.** Every server call resolves the caller's workspace and role on the server. Tests cover it.
 - **Secrets stay secret.** Tokens and secret headers are AES-256-GCM encrypted at rest and never sent back to the browser.
-- **Invite-only**, with optional two-factor and an audit log.
+- **Invite-only**, with passkeys, optional two-factor and an audit log.
 - **Locked-down containers.** Read-only, no capabilities, localhost ports only.
 
 ## Things it won't do

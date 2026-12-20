@@ -1,11 +1,11 @@
 import { IconMail } from "@tabler/icons-react";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
 import type { FormEvent } from "react";
 import { z } from "zod";
 
 import { AuthCard } from "@/components/auth-card";
-import { OtpField } from "@/components/otp-field";
+import { CodeStep } from "@/components/code-step";
+import { PasskeySignIn } from "@/components/passkey-sign-in";
 import { PasswordInput } from "@/components/password-input";
 import { FormError, LabeledField, SubmitButton } from "@/components/status";
 import { FieldGroup } from "@/components/ui/field";
@@ -28,7 +28,6 @@ const LoginPage = () => {
   const { redirect: to, step } = Route.useSearch();
   const navigate = useNavigate();
   const { busy, error, run } = useAction();
-  const [needsCode, setNeedsCode] = useState(step === "2fa");
 
   const signIn = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -42,48 +41,18 @@ const LoginPage = () => {
         return res.error.message ?? "Sign-in failed.";
       }
       if ("twoFactorRedirect" in (res.data ?? {})) {
-        setNeedsCode(true);
+        await navigate({
+          search: { redirect: to, step: "2fa" },
+          to: "/login",
+        });
         return;
       }
       await navigate({ href: to });
     });
   };
 
-  const verify = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const code = String(new FormData(e.currentTarget).get("code"));
-    return run(async () => {
-      const res = await authClient.twoFactor.verifyTotp({ code });
-      if (res.error) {
-        return res.error.message ?? "Invalid code.";
-      }
-      await navigate({ href: to });
-    });
-  };
-
-  if (needsCode) {
-    return (
-      <AuthCard
-        description="Enter the 6-digit code from your authenticator app."
-        title="Two-factor authentication"
-      >
-        <form onSubmit={verify}>
-          <FieldGroup>
-            <LabeledField htmlFor="code" label="Code">
-              <OtpField
-                autoFocus
-                id="code"
-                invalid={Boolean(error)}
-                key={error}
-                name="code"
-              />
-            </LabeledField>
-            <FormError error={error} />
-            <SubmitButton busy={busy}>Verify</SubmitButton>
-          </FieldGroup>
-        </form>
-      </AuthCard>
-    );
+  if (step) {
+    return <CodeStep next={to} />;
   }
 
   return (
@@ -96,7 +65,7 @@ const LoginPage = () => {
                 <IconMail />
               </InputGroupAddon>
               <InputGroupInput
-                autoComplete="email"
+                autoComplete="username webauthn"
                 autoFocus
                 id="email"
                 name="email"
@@ -116,6 +85,7 @@ const LoginPage = () => {
           </LabeledField>
           <FormError error={error} />
           <SubmitButton busy={busy}>Sign in</SubmitButton>
+          <PasskeySignIn next={to} />
         </FieldGroup>
       </form>
     </AuthCard>

@@ -203,7 +203,7 @@ const ReportsPage = () => {
         </Section>
       </div>
       <Section title="By monitor">
-        <div className="rounded-xl border">
+        <div className="overflow-hidden rounded-xl border">
           <Table>
             <TableHeader>
               <TableRow>

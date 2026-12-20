@@ -30,6 +30,7 @@ export const listAudit = async (db: Db, actor: Actor, limit = 200) => {
     .select({
       action: auditLog.action,
       actor: user.name,
+      actorImage: user.image,
       createdAt: auditLog.createdAt,
       id: auditLog.id,
       meta: auditLog.meta,

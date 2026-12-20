@@ -1,5 +1,8 @@
 import { createMiddleware } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
 import { ZodError } from "zod";
+
+import { auth } from "@/lib/auth";
 
 import { ForbiddenError } from "./domain/actor";
 import { getSessionContext } from "./session";
@@ -27,6 +30,19 @@ export const errorMiddleware = createMiddleware({ type: "function" }).server(
     }
   }
 );
+
+/** For a person's own account, which needs no workspace. */
+export const sessionMiddleware = createMiddleware({ type: "function" })
+  .middleware([errorMiddleware])
+  .server(async ({ next }) => {
+    const current = await auth.api.getSession({
+      headers: getRequest().headers,
+    });
+    if (!current) {
+      throw new ForbiddenError("Please sign in.");
+    }
+    return next({ context: { session: current.session } });
+  });
 
 /** Every server function touching org data goes through this; route guards are only UX. */
 export const actorMiddleware = createMiddleware({ type: "function" })
