@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/BioHazard786/warppulse/engine/internal/store"
 )
@@ -87,24 +89,25 @@ func (c *Checker) http(ctx context.Context, m store.Monitor) Result {
 
 	r := Result{LatencyMs: latency, Message: fmt.Sprintf("HTTP %d", resp.StatusCode)}
 	if !statusAccepted(resp.StatusCode, cfg.AcceptStatus) {
+		r.Message += failDetail(resp, body)
 		return r
 	}
 	if cfg.Keyword != "" {
 		found := strings.Contains(string(body), cfg.Keyword)
 		if found == cfg.KeywordInvert {
 			verb := map[bool]string{true: "found", false: "not found"}[found]
-			r.Message = fmt.Sprintf("HTTP %d, keyword %q %s", resp.StatusCode, cfg.Keyword, verb)
+			r.Message = fmt.Sprintf("HTTP %d, keyword %q %s", resp.StatusCode, cfg.Keyword, verb) + failDetail(resp, body)
 			return r
 		}
 	}
 	if cfg.JSONPath != "" {
 		var doc any
 		if err := json.Unmarshal(body, &doc); err != nil {
-			r.Message = fmt.Sprintf("HTTP %d, body is not JSON", resp.StatusCode)
+			r.Message = fmt.Sprintf("HTTP %d, body is not JSON", resp.StatusCode) + failDetail(resp, body)
 			return r
 		}
 		if got := lookup(doc, cfg.JSONPath); got != cfg.JSONExpected {
-			r.Message = fmt.Sprintf("HTTP %d, %s = %q, want %q", resp.StatusCode, cfg.JSONPath, got, cfg.JSONExpected)
+			r.Message = fmt.Sprintf("HTTP %d, %s = %q, want %q", resp.StatusCode, cfg.JSONPath, got, cfg.JSONExpected) + failDetail(resp, body)
 			return r
 		}
 	}
@@ -114,6 +117,46 @@ func (c *Checker) http(ctx context.Context, m store.Monitor) Result {
 		r.Message = fmt.Sprintf("HTTP %d, slower than %dms (%dms)", resp.StatusCode, cfg.MaxLatencyMs, latency)
 	}
 	return r
+}
+
+// Platform request ids, so a failed check can be found in the host's function logs.
+var requestIDHeaders = []string{"X-Nf-Request-Id", "X-Vercel-Id", "Cf-Ray", "X-Request-Id"}
+
+var titleRe = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
+
+const maxExcerpt = 200
+
+// failDetail is appended to a failure message: the request id and a short excerpt of the body.
+func failDetail(resp *http.Response, body []byte) string {
+	var parts []string
+	for _, h := range requestIDHeaders {
+		if v := resp.Header.Get(h); v != "" {
+			parts = append(parts, strings.ToLower(h)+" "+v)
+			break
+		}
+	}
+	text := string(body)
+	trimmed := strings.TrimSpace(text)
+	if strings.Contains(resp.Header.Get("Content-Type"), "html") || strings.HasPrefix(trimmed, "<") {
+		text = "" // markup is noise; keep only the page title
+		if m := titleRe.FindStringSubmatch(trimmed); m != nil {
+			text = m[1]
+		}
+	}
+	if excerpt := strings.Join(strings.Fields(text), " "); excerpt != "" {
+		if len(excerpt) > maxExcerpt {
+			n := maxExcerpt
+			for n > 0 && !utf8.RuneStart(excerpt[n]) {
+				n--
+			}
+			excerpt = excerpt[:n] + "…"
+		}
+		parts = append(parts, strconv.Quote(excerpt))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(parts, ", ") + ")"
 }
 
 func statusAccepted(code int, spec string) bool {

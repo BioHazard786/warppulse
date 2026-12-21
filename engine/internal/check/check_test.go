@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/BioHazard786/warppulse/engine/internal/secrets"
 	"github.com/BioHazard786/warppulse/engine/internal/store"
@@ -39,6 +40,17 @@ func TestHTTP(t *testing.T) {
 			fmt.Fprint(w, `{"data":{"status":"ok","items":[{"name":"db"}]}}`)
 		case "/500":
 			w.WriteHeader(500)
+		case "/nf500":
+			w.Header().Set("X-Nf-Request-Id", "abc")
+			w.WriteHeader(500)
+			fmt.Fprint(w, "  This function\n has crashed  ")
+		case "/html500":
+			w.Header().Set("Content-Type", "text/html")
+			w.WriteHeader(500)
+			fmt.Fprint(w, "<!doctype html><html><head><TITLE>Oops</TITLE></head><body>long markup</body></html>")
+		case "/long500":
+			w.WriteHeader(500)
+			fmt.Fprint(w, "a"+strings.Repeat("é", 600)) // odd offset: byte 200 falls mid-rune
 		case "/404":
 			w.WriteHeader(404)
 		case "/slow":
@@ -83,6 +95,22 @@ func TestHTTP(t *testing.T) {
 		{"bad url", mon("http", map[string]any{"url": "::nope"}), false, false, ""},
 	}
 	c := &Checker{Secrets: box}
+
+	t.Run("failure details", func(t *testing.T) {
+		r := run(t, c, mon("http", map[string]any{"url": srv.URL + "/nf500"}))
+		if r.Message != `HTTP 500 (x-nf-request-id abc, "This function has crashed")` {
+			t.Fatalf("request id + excerpt: %q", r.Message)
+		}
+		r = run(t, c, mon("http", map[string]any{"url": srv.URL + "/html500"}))
+		if r.Message != `HTTP 500 ("Oops")` {
+			t.Fatalf("html keeps only the title: %q", r.Message)
+		}
+		r = run(t, c, mon("http", map[string]any{"url": srv.URL + "/long500"}))
+		if len(r.Message) > 300 || !utf8.ValidString(r.Message) || !strings.HasSuffix(r.Message, `…")`) {
+			t.Fatalf("excerpt must be capped on a rune boundary: %d bytes %q", len(r.Message), r.Message)
+		}
+	})
+
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			r := run(t, c, tc.m)
